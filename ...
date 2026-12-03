@@ -1,0 +1,301 @@
+local CONFIG = {
+    script_id   = "2738ac27d59d7ed3a80904109dae309e5d98c5c3038d893e779b0c0cba5c2f89",
+    sdk_url     = "https://jnkie.com/sdk/library.lua",
+    service     = "Lexushub",
+    identifier  = "1208626",
+    provider    = "Lexushub provider",
+    menu_name   = "DwenElChavo",
+    boot_wait   = 45,
+    rebrand_for = 90,
+}
+local PAYLOAD = {
+    mode       = "auto",
+    local_file = "dwen_payload.lua",
+    url        = "",
+}
+local USE_EMBEDDED_KEY = true
+local EMBEDDED_KEY = "LX--e995891a-d524-46e3-b4f5-be524eaf24d3"
+local OLD_NAMES = { "Lexushub", "LexuHub", "Lexu Hub", "Lexu", "LEXUSHUB", "lexushub" }
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+local function env()
+    if type(getgenv) ~= "function" then return nil end
+    local ok, e = pcall(getgenv)
+    if ok and type(e) == "table" then return e end
+    return nil
+end
+local function parentFor()
+    if type(gethui) == "function" then
+        local ok, p = pcall(gethui)
+        if ok and p then return p end
+    end
+    local ok, p = pcall(function() return CoreGui end)
+    if ok and p then return p end
+    if LocalPlayer then return LocalPlayer:FindFirstChildOfClass("PlayerGui") end
+    return nil
+end
+local function notify(text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = CONFIG.menu_name,
+            Text = tostring(text or ""),
+            Duration = 4,
+        })
+    end)
+end
+local function new(cls, props, parent)
+    local o = Instance.new(cls)
+    for k, v in pairs(props or {}) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+end
+local HUD, statusLabel, dotsLabel
+local function buildHud()
+    local parent = parentFor()
+    if not parent then return end
+    pcall(function()
+        for _, nm in ipairs({ CONFIG.menu_name .. "_Loader", "LexushubJnkKeyLoader" }) do
+            local old = parent:FindFirstChild(nm)
+            if old then old:Destroy() end
+        end
+    end)
+    local gui = new("ScreenGui", {
+        Name = CONFIG.menu_name .. "_Loader",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 2000000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    }, parent)
+    local card = new("Frame", {
+        Name = "Card",
+        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -18, 1, -18),
+        Size = UDim2.fromOffset(250, 58),
+        BackgroundColor3 = Color3.fromRGB(13, 16, 23),
+        BackgroundTransparency = 0.08,
+        BorderSizePixel = 0,
+    }, gui)
+    new("UICorner", { CornerRadius = UDim.new(0, 12) }, card)
+    new("UIStroke", { Color = Color3.fromRGB(54, 66, 83), Transparency = 0.25 }, card)
+    new("TextLabel", {
+        Name = "Brand",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(14, 10),
+        Size = UDim2.new(1, -28, 0, 16),
+        Font = Enum.Font.GothamBold,
+        Text = CONFIG.menu_name,
+        TextSize = 13,
+        TextColor3 = Color3.fromRGB(255, 205, 76),
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+    statusLabel = new("TextLabel", {
+        Name = "Status",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(14, 28),
+        Size = UDim2.new(1, -46, 0, 18),
+        Font = Enum.Font.Gotham,
+        Text = "Starting...",
+        TextSize = 11,
+        TextColor3 = Color3.fromRGB(151, 164, 181),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, card)
+    dotsLabel = new("TextLabel", {
+        Name = "Dots",
+        BackgroundTransparency = 1,
+        Position = UDim2.new(1, -30, 0, 28),
+        Size = UDim2.fromOffset(20, 18),
+        Font = Enum.Font.Gotham,
+        Text = "",
+        TextSize = 11,
+        TextColor3 = Color3.fromRGB(255, 205, 76),
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, card)
+    HUD = gui
+end
+local function setStatus(text, ok)
+    if statusLabel and statusLabel.Parent then
+        statusLabel.Text = tostring(text or "")
+        statusLabel.TextColor3 = ok and Color3.fromRGB(115, 225, 164)
+            or Color3.fromRGB(151, 164, 181)
+    end
+end
+local function killHud()
+    if HUD then pcall(function() HUD:Destroy() end) end
+    HUD = nil
+end
+local function rebrandText(s)
+    if type(s) ~= "string" then return s end
+    local out = s
+    for _, old in ipairs(OLD_NAMES) do
+        out = out:gsub(old, CONFIG.menu_name)
+    end
+    out = out:gsub(CONFIG.menu_name .. CONFIG.menu_name, CONFIG.menu_name)
+    return out
+end
+local function rebrandObject(obj)
+    pcall(function()
+        if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+            local n = rebrandText(obj.Text)
+            if n ~= obj.Text then obj.Text = n end
+        end
+        local nn = rebrandText(obj.Name)
+        if nn ~= obj.Name then pcall(function() obj.Name = nn end) end
+    end)
+end
+local function rebrandAll()
+    local roots = {}
+    local ok, hui = pcall(function() return gethui and gethui() end)
+    if ok and hui then roots[#roots + 1] = hui end
+    pcall(function() roots[#roots + 1] = CoreGui end)
+    if LocalPlayer then
+        local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then roots[#roots + 1] = pg end
+    end
+    for _, root in ipairs(roots) do
+        if root then
+            local ok2, desc = pcall(function() return root:GetDescendants() end)
+            if ok2 and desc then
+                for _, obj in ipairs(desc) do rebrandObject(obj) end
+            end
+            rebrandObject(root)
+        end
+    end
+end
+local function startRebrandLoop()
+    task.spawn(function()
+        local t0, wait = os.clock(), 0.8
+        while os.clock() - t0 < CONFIG.rebrand_for do
+            rebrandAll()
+            task.wait(wait)
+            wait = math.min(wait * 1.6, 6.0)
+        end
+    end)
+end
+local function loadSource(src, where)
+    if type(src) ~= "string" or #src < 64 then
+        return false, where .. ": kaynak bos/kisa"
+    end
+    if type(loadstring) ~= "function" then
+        return false, "loadstring yok"
+    end
+    local chunk, err = loadstring(src, "@" .. where)
+    if not chunk then return false, where .. ": derleme hatasi: " .. tostring(err) end
+    local ok, e = pcall(chunk)
+    if not ok then return false, where .. ": calisma hatasi: " .. tostring(e) end
+    return true, nil
+end
+local function tryLocal()
+    if type(readfile) ~= "function" or type(isfile) ~= "function" then
+        return false, "readfile/isfile yok"
+    end
+    local ok, exists = pcall(isfile, PAYLOAD.local_file)
+    if not ok or not exists then return false, "yerel payload yok" end
+    local ok2, src = pcall(readfile, PAYLOAD.local_file)
+    if not ok2 or type(src) ~= "string" then return false, "yerel payload okunamadi" end
+    return loadSource(src, PAYLOAD.local_file)
+end
+local function tryUrl()
+    if type(PAYLOAD.url) ~= "string" or PAYLOAD.url == "" then
+        return false, "url tanimli degil"
+    end
+    if type(game.HttpGet) ~= "function" then return false, "HttpGet yok" end
+    local ok, src = pcall(function() return game:HttpGet(PAYLOAD.url) end)
+    if not ok then return false, "indirme hatasi: " .. tostring(src) end
+    return loadSource(src, PAYLOAD.url)
+end
+local function trySdk()
+    if not USE_EMBEDDED_KEY then
+        return false, "gomulu anahtar kullanimi kapali"
+    end
+    local e = env()
+    if not e then return false, "getgenv() yok" end
+    if type(loadstring) ~= "function" or type(game.HttpGet) ~= "function" then
+        return false, "executor desteklemiyor"
+    end
+    local ok, Junkie = pcall(function()
+        return loadstring(game:HttpGet(CONFIG.sdk_url))()
+    end)
+    if not ok then return false, "SDK alinamadi: " .. tostring(Junkie) end
+    if type(Junkie) ~= "table" then return false, "SDK tablo dondurmedi" end
+    Junkie.script_id  = CONFIG.script_id
+    Junkie.service    = CONFIG.service
+    Junkie.identifier = CONFIG.identifier
+    Junkie.provider   = CONFIG.provider
+    local token = table.concat({
+        tostring(os.time()),
+        tostring(math.floor(os.clock() * 1000000)),
+        tostring(math.random(100000, 999999)),
+    }, "-")
+    e.SCRIPT_KEY = EMBEDDED_KEY
+    e.LEXUSHUB_LOADER_RUN_ID = token
+    e.LEXUSHUB_PROTECTED_BOOT_RUN_ID = nil
+    e.DWENELCHAVO_MENU_NAME = CONFIG.menu_name
+    task.spawn(function()
+        pcall(function() Junkie.load_script() end)
+    end)
+    local t0, lastDots = os.clock(), -1
+    while os.clock() - t0 < CONFIG.boot_wait do
+        if e.LEXUSHUB_PROTECTED_BOOT_RUN_ID == token then return true, nil end
+        local d = math.floor((os.clock() - t0) * 2) % 4
+        if dotsLabel and dotsLabel.Parent and d ~= lastDots then
+            lastDots = d
+            dotsLabel.Text = string.rep(".", d)
+        end
+        task.wait(0.1)
+    end
+    return false, "boot isareti gelmedi"
+end
+local running = false
+local function start()
+    if running then return end
+    running = true
+    buildHud()
+    startRebrandLoop()
+    task.spawn(function()
+        local order
+        if PAYLOAD.mode == "local" then
+            order = { { "local", tryLocal } }
+        elseif PAYLOAD.mode == "url" then
+            order = { { "url", tryUrl } }
+        elseif PAYLOAD.mode == "sdk" then
+            order = { { "sdk", trySdk } }
+        else
+            order = { { "local", tryLocal }, { "url", tryUrl }, { "sdk", trySdk } }
+        end
+        for _, item in ipairs(order) do
+            local name, fn = item[1], item[2]
+            setStatus(name == "sdk" and "Loading..." or ("Loading (" .. name .. ")..."))
+            local ok, err = fn()
+            if ok then
+                setStatus("Ready", true)
+                rebrandAll()
+                task.wait(0.4)
+                rebrandAll()
+                killHud()
+                notify(CONFIG.menu_name .. " loaded (" .. name .. ").")
+                running = false
+                return
+            end
+            if err then
+                print("[" .. CONFIG.menu_name .. "] " .. name .. ": " .. tostring(err))
+            end
+        end
+        setStatus("Hicbir kaynak yuklenemedi.")
+        notify(CONFIG.menu_name .. ": load failed.")
+        task.wait(5)
+        killHud()
+        running = false
+    end)
+end
+pcall(function()
+    local e = env()
+    if e then
+        e.DWENELCHAVO = e.DWENELCHAVO or {}
+        e.DWENELCHAVO.version = "2.0"
+        e.DWENELCHAVO.menu_name = CONFIG.menu_name
+    end
+end)
+start()
